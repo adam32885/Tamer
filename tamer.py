@@ -56,12 +56,13 @@ from tkinter import ttk, messagebox, filedialog, simpledialog, font as tkfont
 # --------------------------------------------------------------------------------------
 APP_NAME = "Tamer"
 APP_TAGLINE = "Tame your server"
-APP_VERSION = "1.24.1"
+APP_VERSION = "1.24.2"
 ASA_APP_ID = 2430930
 IS_WINDOWS = os.name == "nt"
 
 SERVER_EXE_REL = os.path.join("ShooterGame", "Binaries", "Win64", "ArkAscendedServer.exe")
 SAVED_REL = os.path.join("ShooterGame", "Saved")
+MODS_REL = os.path.join("ShooterGame", "Binaries", "Win64", "ShooterGame", "Mods")  # where ARK downloads mods
 SAVEDARKS_REL = os.path.join("ShooterGame", "Saved", "SavedArks")
 CONFIG_REL = os.path.join("ShooterGame", "Saved", "Config", "WindowsServer")
 GAMELOG_REL = os.path.join("ShooterGame", "Saved", "Logs", "ShooterGame.log")
@@ -1183,6 +1184,7 @@ def default_server(index: int, existing: list) -> dict:
         "extra_args": "",
         "autostart": False,
         "update_on_start": False,
+        "clean_mods_next_start": False,  # Launch tab: delete the mods folder once, so every mod downloads fresh
         "auto_restart_on_crash": True,
         "hide_log_window": True,
         "restart_times": "",
@@ -1219,7 +1221,7 @@ def default_server(index: int, existing: list) -> dict:
 COPY_KEEP_SETTINGS = {"id", "name", "install_dir", "map", "session_name", "port", "rcon_port", "admin_password",
                       "server_password", "public_ip", "auto_public_ip", "multihome", "multihome_rcon", "upnp",
                       "cpu_cores", "autostart", "cluster", "asaapi", "mods", "passive_mods", "timed_tasks",
-                      "admins", "admins_imported", "rate_event_state"}
+                      "admins", "admins_imported", "rate_event_state", "clean_mods_next_start"}
 # The same idea for the game's ini files. Lower case, and matched in any section.
 COPY_KEEP_INI = {"sessionname", "port", "queryport", "rconport", "rconenabled", "multihome", "serveradminpassword",
                  "serverpassword", "spectatorpassword", "activemods", "altsavedirectoryname"}
@@ -2346,6 +2348,7 @@ class Manager:
                             "General > Cluster data folder.")
                 self.alert(s, "diagnose", "Cluster folder problem", problem + " Transfers between maps won't be saved.",
                            "bad")
+        self._clean_mods_folder(s)
         os.makedirs(self.config_dir(s), exist_ok=True)
         locked = read_only_files(s, self.config_dir(s))
         if locked:
@@ -2516,6 +2519,35 @@ class Manager:
 
         threading.Thread(target=worker, daemon=True, name=f"{label}-{s['name']}").start()
         return True
+
+    def _clean_mods_folder(self, s):
+        """The Launch tab's 'Delete the mods folder on next start': ARK then downloads every mod fresh. It works for
+        one start only, and never while another server running from the same install folder is using those mods."""
+        if not s.get("clean_mods_next_start"):
+            return
+        install = os.path.normcase(os.path.normpath(s["install_dir"]))
+        sib = next((o for o in self.cfg.servers if o["id"] != s["id"] and self.is_running(o) and
+                    os.path.normcase(os.path.normpath(o["install_dir"])) == install), None)
+        if sib:
+            self.log(s, f"Didn't delete the mods folder: '{sib['name']}' runs from the same install folder and is "
+                        "running, and deleting it would break that server. Tamer will do it at a start when "
+                        f"'{sib['name']}' is stopped.")
+            return
+        folder = os.path.join(s["install_dir"], MODS_REL)
+        if os.path.isdir(folder):
+            try:
+                shutil.rmtree(folder)
+            except OSError as e:
+                self.log(s, f"Couldn't delete the mods folder ({folder}): {e}. The tick box stays on, so Tamer "
+                            "tries again at the next start.")
+                return
+            self.log(s, f"Deleted the mods folder ({folder}) so every mod downloads fresh. This start takes "
+                        "longer while they download.")
+        else:
+            self.log(s, "There was no mods folder to delete, so the mods download fresh anyway.")
+        s["clean_mods_next_start"] = False
+        self.cfg.save()
+        self.notify("state", s["id"], None)
 
     def op_start(self, s):
         if s.get("update_on_start") or not self.is_installed(s):
@@ -6594,6 +6626,15 @@ class App:
                            "avoid it on a PC you also game on.", style="Hint.TLabel", wraplength=360,
                   justify="left").grid(row=3, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
+        # --- mods
+        lf = section("Mods")
+        self.cmd_clean_mods = tk.BooleanVar()
+        ttk.Checkbutton(lf, text="Delete the mods folder on next start", variable=self.cmd_clean_mods,
+                        command=self._set_clean_mods).grid(row=0, column=0, sticky="w")
+        ttk.Label(lf, text="Every mod downloads fresh, which fixes broken or half-downloaded mods. That start takes "
+                           "longer. Saved straight away, and turns itself off once it's done.",
+                  style="Hint.TLabel", wraplength=360, justify="left").grid(row=1, column=0, sticky="w", pady=(4, 0))
+
         # --- flag groups
         for title, items in CMD_FLAG_GROUPS:
             lf = section(title)
@@ -6636,6 +6677,16 @@ class App:
         for hl in self._cmd_hints:
             hl.configure(wraplength=420 if cols == 1 else 170)
 
+    def _set_clean_mods(self):
+        s = self.current()
+        if s is None:
+            self.cmd_clean_mods.set(False)
+            return
+        s["clean_mods_next_start"] = bool(self.cmd_clean_mods.get())
+        self.cfg.save()
+        self.mgr.log(s, "The mods folder will be deleted at the next start, so every mod downloads fresh."
+                     if s["clean_mods_next_start"] else "The mods folder won't be deleted at the next start after all.")
+
     def _cmdline_values(self):
         return {"cmd_flags": [f for f, v in self.cmd_vars.items() if v.get()],
                 "server_platform": self.cmd_platform.get().strip(), "culture": self.cmd_culture.get().strip(),
@@ -6655,6 +6706,7 @@ class App:
             self.cmd_auto_ip.set(bool(s.get("auto_public_ip")))
             self.cmd_multihome.set(s.get("multihome", ""))
             self.cmd_mh_rcon.set(bool(s.get("multihome_rcon")))
+            self.cmd_clean_mods.set(bool(s.get("clean_mods_next_start")))
             self.cmd_priority.set(s.get("cpu_priority") or "Normal")
             self.cmd_cores = list(s.get("cpu_cores") or [])
             self.cmd_cores_lbl.configure(text=describe_cores(self.cmd_cores))
@@ -8392,6 +8444,9 @@ class App:
             pass
         if self._dirty_state:
             self._dirty_state = False
+            cur = self.current()  # the mods-folder tick box turns itself off after the start that used it
+            if getattr(self, "cmd_clean_mods", None) is not None:
+                self.cmd_clean_mods.set(bool(cur and cur.get("clean_mods_next_start")))
             self._refresh_server_list()
             self._refresh_header()
         self.root.after(250, self._pump)
@@ -8514,13 +8569,24 @@ class App:
         self._update_all_win = d
         d.title("Update all servers")
         d.transient(self.root)
-        d.geometry("720x480")
+        d.resizable(True, True)
         d.protocol("WM_DELETE_WINDOW", d.withdraw)  # the X hides it like Close: updating carries on
+        scale = _TEXT_SCALE[0]
         fr = ttk.Frame(d, padding=12)
         fr.pack(fill="both", expand=True)
-        ttk.Label(fr, text="Updates your servers one at a time. Each one is stopped, updated and started again before "
-                           "the next one begins, so only one server is ever down. Servers that share an install "
-                           "folder are updated together.", wraplength=680, justify="left").pack(anchor="w")
+
+        def rewrap(label):
+            # long text re-wraps to the window's width when it's resized
+            def fit(e):
+                if abs(int(str(label.cget("wraplength")) or 0) - (e.width - 4)) > 2:
+                    label.configure(wraplength=max(150, e.width - 4))
+            label.bind("<Configure>", fit)
+
+        intro = ttk.Label(fr, text="Updates your servers one at a time. Each one is stopped, updated and started again "
+                                   "before the next one begins, so only one server is ever down. Servers that share an "
+                                   "install folder are updated together.", wraplength=int(680 * scale), justify="left")
+        intro.pack(anchor="w", fill="x")
+        rewrap(intro)
         opts = ttk.Frame(fr)
         opts.pack(fill="x", pady=(8, 6))
         v = {k: tk.BooleanVar(value=val) for k, val in
@@ -8546,8 +8612,10 @@ class App:
         b_cancel = ttk.Button(bar, text="Cancel remaining",
                               state="normal" if run["running"] and not cancel.is_set() else "disabled")
         ttk.Button(bar, text="Close", command=d.withdraw).pack(side="right")
-        ttk.Label(fr, text="You can close this window - updating carries on and is written to each server's Log.",
-                  style="Hint.TLabel").pack(side="bottom", anchor="w", pady=(6, 0))
+        hint = ttk.Label(fr, text="You can close this window - updating carries on and is written to each server's Log.",
+                         style="Hint.TLabel", wraplength=int(680 * scale), justify="left")
+        hint.pack(side="bottom", anchor="w", fill="x", pady=(6, 0))
+        rewrap(hint)
 
         def progress(s, status):
             run["status"][s["id"]] = status
@@ -8606,6 +8674,17 @@ class App:
         b_start.pack(side="left")
         b_cancel.pack(side="left", padx=4)
         self.themed_window(d)
+        # open big enough to show every server (up to 12) at the current text size, but never bigger than the screen;
+        # the list is what grows and shrinks when the window is resized
+        rows = min(max(len(self.cfg.servers), 4), 12)
+        tree.configure(height=rows)
+        d.update_idletasks()
+        w = min(max(fr.winfo_reqwidth(), int(720 * scale)), int(d.winfo_screenwidth() * 0.9))
+        h = min(fr.winfo_reqheight(), int(d.winfo_screenheight() * 0.85))
+        d.geometry(f"{w}x{h}")
+        row_h = int(round(26 * scale))
+        d.minsize(max(opts.winfo_reqwidth(), bar.winfo_reqwidth()) + 24,
+                  min(h, fr.winfo_reqheight() - (rows - 2) * row_h))
 
     # ---- cluster broadcast / staggered restarts / wipe ------------------------------
     def _broadcast_all(self):

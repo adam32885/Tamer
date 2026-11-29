@@ -2,6 +2,10 @@
 
 Newest first. Each section is also the "What's new" text for that version's GitHub release.
 
+## 1.24.2
+- The **Update all servers** window now opens big enough to show all your servers at any text size, and can be resized by dragging its edges or corners. The server list grows with the window and the text re-wraps to fit, and it can't be shrunk so small that buttons get cut off.
+- **Delete the mods folder on next start:** a new tick box on the **Launch** tab makes every mod download fresh at the server's next start, which fixes broken or half-downloaded mods. It works once and then turns itself off. Tamer won't do it while another server sharing the same install folder is running, since that would break it.
+
 ## 1.24.1
 - **Important fix:** when a mod update came out on a server set to **wait for an empty server** before restarting, Tamer's regular checks could stop for **every** server. That meant no backups, no scheduled restarts, no crash restarts and no Discord status message updates, while the servers kept running and Tamer looked normal. The cause: saving the Schedule tab stored **Longest wait for an empty server** as text instead of a number. That setting is now a real number, and settings already saved as text are repaired when Tamer opens. **If you're on 1.24.0 or older and use the mod update wait, update now.** Until then, closing Tamer fully and opening it again gets the checks running again.
 - **Updates don't wait on an empty server:** when a game update comes out and nobody is online, the server now restarts straight away instead of counting down 15 minutes to nobody. If players are online they're warned as usual, and if everyone leaves during the countdown it restarts then. Mod update restarts work the same way. Scheduled restarts still happen at their set time.

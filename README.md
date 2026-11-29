@@ -312,6 +312,7 @@ The launch options for each server, all in one place. Ticked options are added t
   - **MultiHome**, for PCs with several network addresses, with the option to use that address for RCON too.
   - Leave these blank on a normal home PC.
 - **CPU performance:** process priority and which CPU cores the server may use. Applied straight away and at every start. Giving each map its own cores stops a cluster fighting over the same ones.
+- **Mods: delete the mods folder on next start:** deletes the install's `ShooterGame\Binaries\Win64\ShooterGame\Mods` folder at the next start, so ARK downloads every mod fresh. Use it when a mod is broken or only half downloaded. That start takes longer. It saves as soon as you tick it, works for one start only and then turns itself off. If another server running from the same install folder is using those mods, Tamer waits until a start when that server is stopped. Saves and settings aren't touched.
 - **Creatures:** respawn wild dinos at startup, no wild babies, flyers in caves, the various "no dinos" modes, and more.
 - **Server mechanics:** game and tribe logs, whitelist-only (exclusive join), auto-destroy old structures, character tracker, net speed check, dynamic config, and more.
 - **Anti-cheat and protection:** under-mesh checking and killing, anti speed-hack, hang detection, cosmetic validation.
