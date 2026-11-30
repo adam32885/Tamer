@@ -113,7 +113,7 @@ The welcome does steps 1 and 2 for you the first time Tamer opens.
   - The server downloads and updates its mods automatically when it starts. If the server is running, Tamer offers a restart with player warnings.
   - The installed list, on the right, sets the load order (the **▲ / ▼** buttons) and lets you remove mods. The **Details** box under the search results shows the mod you picked in either list; drag the line above it to resize it. **Add by ID** takes the "Project ID" from a mod's CurseForge page.
   - Map mods: after installing one, set the Map field on the Server tab to the map name given on the mod's page.
-  - Search works without setup through a free community proxy (api.curse.tools). For faster, more reliable searches, get a free personal key at https://console.curseforge.com/ and paste it under **File > Settings > CurseForge API key**.
+  - Search works without setup through a free community proxy (api.curse.tools). For faster, more reliable searches, get a free personal key at https://console.curseforge.com/ and paste it under **File > Settings > CurseForge API key**. **Test key** says what the key can do. Some keys may look mods up but not search; Tamer then uses your key for mod names and update checks, and the free proxy only for search.
   - Click **Test key** to check it. If CurseForge rejects your key, Tamer says so and keeps searching through the free proxy. Copy the key again from the console or generate a new one there.
 - **Start when Tamer opens** (per server) and **Open this manager window when I log in to Windows** (Settings). Together they bring everything back up after a reboot.
 - If you reopen Tamer while servers are still running, it finds them and takes over managing them again.

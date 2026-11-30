@@ -42,8 +42,8 @@ A Windows desktop app for running ARK: Survival Ascended dedicated servers, incl
 - The tests were written on Linux under Xvfb. **Not yet verified on real Windows:** the tray icon, the Task Scheduler service and UAC prompts, the real AsaApiLoader, firewall rules and the GitHub release download. These are the most likely places for Windows bugs.
 
 ## Things learned the hard way
-- **CurseForge proxy:** the base URL is `https://api.curse.tools/v1/cf`, with paths `/mods/search` and `/mods`. A doubled `/v1` gives 404.
-- **CurseForge keys** are 60 characters and start with `$2a$10$`. A 403 means the key is bad or revoked. Tamer cleans up pasted keys, has a Test key button, and falls back to the proxy when a key is rejected.
+- **CurseForge proxy:** the base URL is `https://api.curse.tools/v1` (`CF_PROXY_BASES`), with paths `/mods/search`, `/mods` and `/mods/<id>`. It moved there from `/v1/cf` in late 2026. The old address only redirects, over plain http and not for POST, so batch lookups failed with 404. Tamer tries the address that worked last, then the other one, on a 404/405 or a connection error.
+- **CurseForge keys** are 60 characters and start with `$2a$10$`. A 403 can mean the key is bad, or that it is limited: some keys (seen with CurseForge for Studios) may GET `/mods/<id>` but get 403 for `/mods/search`, `/games` and POST `/mods`. Tamer checks `/mods/<CF_PROBE_MOD>`: if that works, the key is limited (`_key_limits`) and only the refused request goes another way (search through the proxy, batch lookups one by one with the key); if it's refused too, the key is rejected and everything falls back to the proxy. Test key checks the lookup, then search. Tamer also cleans up pasted keys.
 - **BattleMetrics** needs a free token (setting `battlemetrics_token`). Without one, the API returns 403.
 - **UI layout:** narrow windows used to cut off the tables. Use paned windows (`initial_sash`) and `FlowFrame` button rows, and check `gui_small` after changing layout.
 - **Update all:** a failed update must not leave a server stopped. Restore the server and carry on with the next one.

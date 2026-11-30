@@ -2,6 +2,10 @@
 
 Newest first. Each section is also the "What's new" text for that version's GitHub release.
 
+## 1.24.3
+- **Mod lookups without a CurseForge key work properly again.** The free lookup service Tamer uses when you haven't added a key moved to a new address. The old one still half-worked, so mod names and update checks carried on, but slowly (one request per mod) and over an insecure connection. Tamer now uses the new address, and keeps the old one as a backup in case the service moves again. Adding your own free key in **File > Settings** is still the most reliable option.
+- **Limited CurseForge keys work now.** Some keys (for example CurseForge for Studios ones) may look mods up but aren't allowed to search. Tamer used to call these "rejected" and stop using them altogether. Now it uses your key for mod names and mod update checks, and the free proxy only for the Mods tab's search. **Test key** says exactly what your key can do. A key that really is wrong is still reported as rejected.
+
 ## 1.24.2
 - The **Update all servers** window now opens big enough to show all your servers at any text size, and can be resized by dragging its edges or corners. The server list grows with the window and the text re-wraps to fit, and it can't be shrunk so small that buttons get cut off.
 - **Delete the mods folder on next start:** a new tick box on the **Launch** tab makes every mod download fresh at the server's next start, which fixes broken or half-downloaded mods. It works once and then turns itself off. Tamer won't do it while another server sharing the same install folder is running, since that would break it.

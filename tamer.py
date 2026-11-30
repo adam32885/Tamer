@@ -56,7 +56,7 @@ from tkinter import ttk, messagebox, filedialog, simpledialog, font as tkfont
 # --------------------------------------------------------------------------------------
 APP_NAME = "Tamer"
 APP_TAGLINE = "Tame your server"
-APP_VERSION = "1.24.2"
+APP_VERSION = "1.24.3"
 ASA_APP_ID = 2430930
 IS_WINDOWS = os.name == "nt"
 
@@ -80,8 +80,12 @@ TAMER_RELEASES_PAGE = f"https://github.com/{TAMER_REPO}/releases"
 # without one the manager falls back to the unofficial curse.tools proxy.
 CF_GAME_ID = 83374
 CF_API_BASE = "https://api.curseforge.com/v1"
-CF_PROXY_BASE = "https://api.curse.tools/v1/cf"  # mirrors api.curseforge.com/v1
+# The free proxy mirrors api.curseforge.com/v1. It moved from /v1/cf to /v1 in late 2026; the old address only
+# redirects (over plain http, and not for POST), so it is kept as a backup in case the proxy moves again.
+CF_PROXY_BASES = ("https://api.curse.tools/v1", "https://api.curse.tools/v1/cf")
+CF_PROXY_BASE = CF_PROXY_BASES[0]
 CF_CONSOLE_URL = "https://console.curseforge.com/"
+CF_PROBE_MOD = 877752  # Fear Ascended, by Studio Wildcard: a mod that will always exist, for checking a key
 CF_SORTS = [("Popularity", 2, "desc"), ("Last updated", 3, "desc"),
             ("Total downloads", 6, "desc"), ("Name", 4, "asc")]
 
@@ -811,12 +815,21 @@ KEY_REJECTED_HELP = ("Fixes that usually work:\n"
                      "  3. Or clear the key field to use the free proxy instead.")
 
 
+class KeyLimited(RuntimeError):
+    """The CurseForge key works, but isn't allowed this particular request."""
+
+
 class CurseForge:
     def __init__(self, key_getter):
         self.key_getter = key_getter
         self.base_override = os.environ.get("ASM_CF_BASE")  # for testing
         self.key_problem = ""      # set when the personal key was rejected and we fell back to the proxy
         self._rejected_key = None  # the key value that was rejected (cleared when the key changes)
+        self._proxy_base = CF_PROXY_BASES[0]  # the proxy address that last worked
+        # Some keys (e.g. CurseForge for Studios ones) may look up mods by ID but not search. What each key was
+        # refused: {key: {"search", "batch", ...}}. Those go through the free proxy (search) or one by one (batch).
+        self._key_limits = {}
+        self._key_lookup_ok = {}  # {key: True/False}: may this key look up a mod by its ID?
 
     def key(self) -> str:
         return clean_api_key(self.key_getter())
@@ -825,8 +838,40 @@ class CurseForge:
         k = self.key()
         return not self.base_override and (not k or k == self._rejected_key)
 
+    def search_limited(self) -> bool:
+        """True when the key works but CurseForge doesn't let it search, so search goes through the free proxy."""
+        k = self.key()
+        return bool(k) and k != self._rejected_key and "search" in self._key_limits.get(k, ())
+
+    def _lookup_allowed(self, key) -> bool:
+        """Can this key look up one mod by its ID? That's what mod names and update checks need, so a key that
+        can is a working key, even if CurseForge refuses it other things."""
+        if key not in self._key_lookup_ok:
+            try:
+                self._http(f"/mods/{CF_PROBE_MOD}", None, None, key)
+                self._key_lookup_ok[key] = True
+            except urllib.error.HTTPError as e:
+                if e.code not in (401, 403):
+                    return False  # some other trouble: treat the refusal as a rejected key, as before
+                self._key_lookup_ok[key] = False
+        return self._key_lookup_ok[key]
+
     def _http(self, path, params, body, key):
-        base = self.base_override or (CF_API_BASE if key else CF_PROXY_BASE)
+        if key or self.base_override:
+            return self._http_at(self.base_override or CF_API_BASE, path, params, body, key)
+        # the free proxy: try the address that worked last, then the other one, and remember whichever answers
+        bases = [self._proxy_base] + [b for b in CF_PROXY_BASES if b != self._proxy_base]
+        for i, base in enumerate(bases):
+            try:
+                res = self._http_at(base, path, params, body, "")
+            except (urllib.error.HTTPError, urllib.error.URLError) as e:
+                if i == len(bases) - 1 or (isinstance(e, urllib.error.HTTPError) and e.code not in (404, 405)):
+                    raise
+                continue
+            self._proxy_base = base
+            return res
+
+    def _http_at(self, base, path, params, body, key):
         url = base + path + ("?" + urllib.parse.urlencode(params) if params else "")
         headers = {"Accept": "application/json", "User-Agent": f"Tamer/{APP_VERSION}"}
         if key:
@@ -841,13 +886,27 @@ class CurseForge:
 
     def _request(self, path, params=None, body=None):
         key = self.key()
+        kind = ("search" if path.startswith("/mods/search") else "batch" if path == "/mods" else
+                "one" if path.startswith("/mods/") else path)
         if key and key == self._rejected_key:
             key = ""  # already known bad this session - go straight to the proxy
         elif key:
             self.key_problem = ""
+            if kind in self._key_limits.get(key, ()):  # this key isn't allowed to do this
+                if kind == "batch":
+                    raise KeyLimited("CurseForge doesn't let this API key look up several mods at once (HTTP 403).")
+                key = ""
         try:
             return self._http(path, params, body, key)
         except urllib.error.HTTPError as e:
+            if e.code in (401, 403) and key and kind != "one":
+                try:
+                    works = self._lookup_allowed(key)
+                except Exception:
+                    works = False
+                if works:  # the key works, it just isn't allowed this - remember, and go the other way
+                    self._key_limits.setdefault(key, set()).add(kind)
+                    return self._request(path, params, body)
             if e.code in (401, 403) and key:
                 # Personal key rejected: remember it and retry through the free proxy so mod search keeps working.
                 self._rejected_key = key
@@ -876,12 +935,23 @@ class CurseForge:
         key = clean_api_key(raw)
         if not key:
             return False, "The key field is empty. Without a key, mod search uses the free proxy."
+        # what Tamer needs most is looking mods up by ID (mod names, update checks); searching comes second
         try:
-            res = self._http("/games/" + str(CF_GAME_ID), None, None, key)
-            name = (res.get("data") or {}).get("name", "ARK: Survival Ascended")
+            self._http(f"/mods/{CF_PROBE_MOD}", None, None, key)
+            self._key_lookup_ok[key] = True
+            self._key_limits.pop(key, None)
             if key == self._rejected_key:
                 self._rejected_key, self.key_problem = None, ""
-            return True, f"The key works - CurseForge answered for {name}."
+            try:
+                self._http("/mods/search", {"gameId": CF_GAME_ID, "pageSize": 1}, None, key)
+            except urllib.error.HTTPError as e:
+                if e.code not in (401, 403):
+                    raise
+                self._key_limits[key] = {"search"}
+                return True, ("The key works for mod names and mod update checks.\n\nCurseForge doesn't allow "
+                              "this key to search for mods, so the Mods tab's search will use the free proxy "
+                              "instead. Everything else uses your key.")
+            return True, "The key works - mod search, mod names and mod update checks all use it."
         except urllib.error.HTTPError as e:
             fmt = api_key_format_problem(key)
             if e.code in (401, 403):
@@ -903,8 +973,8 @@ class CurseForge:
         return mods, int(total)
 
     def get_mods(self, ids):
-        """Details of these mods. Asks for them all at once; when that's refused (the free proxy stopped answering
-        POST /mods in 2026: HTTP 404), asks for each one on its own, a few at a time. Mods CurseForge doesn't
+        """Details of these mods. Asks for them all at once; when that's refused (the free proxy's old address stopped
+        answering POST /mods in 2026: HTTP 404), asks for each one on its own, a few at a time. Mods CurseForge doesn't
         know are left out; it only raises if not one could be fetched."""
         ids = [int(i) for i in ids if str(i).isdigit()]
         if not ids:
@@ -913,6 +983,8 @@ class CurseForge:
             try:
                 res = self._request("/mods", body={"modIds": ids})
                 return [normalize_mod(m) for m in res.get("data", [])]
+            except KeyLimited:
+                pass  # this key may only look mods up one at a time
             except RuntimeError as e:
                 if not re.search(r"HTTP 40[45]\b", str(e)):
                     raise
@@ -7017,7 +7089,8 @@ class App:
         if not more:
             self.mtree.delete(*self.mtree.get_children())
             self.mod_results.clear()
-        self.mod_status.configure(text="Searching" + (" (via free proxy)" if self.cf.using_proxy() else "") + "...")
+        self.mod_status.configure(text="Searching" + (" (via free proxy)" if self.cf.using_proxy() or
+                                                      self.cf.search_limited() else "") + "...")
         self.mod_more_btn.configure(state="disabled")
         token = object()
         self._mod_search_token = token
@@ -7054,7 +7127,9 @@ class App:
                               tags=("installed",) if m["id"] in installed else ())
         shown = len(self.mtree.get_children())
         self.mod_status.configure(text=f"Showing {shown} of {total} mods"
-                                  + (" (via free proxy - your API key was rejected)" if self.cf.key_problem else ""))
+                                  + (" (via free proxy - your API key was rejected)" if self.cf.key_problem else
+                                     " (via free proxy - your API key can't search)" if self.cf.search_limited()
+                                     else ""))
         if self.cf.key_problem and self.cf.key_problem != getattr(self, "_cf_warned", None):
             self._cf_warned = self.cf.key_problem
             messagebox.showwarning(APP_NAME, self.cf.key_problem)
