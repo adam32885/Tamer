@@ -56,7 +56,7 @@ from tkinter import ttk, messagebox, filedialog, simpledialog, font as tkfont
 # --------------------------------------------------------------------------------------
 APP_NAME = "Tamer"
 APP_TAGLINE = "Tame your server"
-APP_VERSION = "1.24.3"
+APP_VERSION = "1.24.4"
 ASA_APP_ID = 2430930
 IS_WINDOWS = os.name == "nt"
 
@@ -100,6 +100,7 @@ MAPS = [
     ("Genesis", "Genesis_WP"),
     ("Astraeos (DLC)", "Astraeos_WP"),
     ("Lost Colony (DLC)", "LostColony_WP"),
+    ("Dragontopia (DLC)", "Dragontopia_WP"),
 ]
 MAP_IDS = [m[1] for m in MAPS]
 MAP_LABELS = {m[1]: m[0] for m in MAPS}
@@ -3740,7 +3741,7 @@ LOG_PATTERNS = [
      "Free up space on the drive that holds the server and its backups."),
     (r"(Failed to load|Couldn't find|could not find|failed to find).{0,80}(/Game/Maps|_WP\b|map)", "error",
      "The map couldn't be loaded",
-     "Check the map name '{map}' on the Server tab - it's case-sensitive. DLC maps (Astraeos, Lost Colony) "
+     "Check the map name '{map}' on the Server tab - it's case-sensitive. DLC maps (Astraeos, Lost Colony, Dragontopia) "
      "and mod maps must be spelled exactly, and a mod map's mod must be in the mod list."),
     (r"(mod|curseforge).{0,80}(fail|error|invalid|not found|unable|corrupt)", "warning",
      "A mod had trouble downloading or loading",

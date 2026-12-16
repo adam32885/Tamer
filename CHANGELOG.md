@@ -2,6 +2,9 @@
 
 Newest first. Each section is also the "What's new" text for that version's GitHub release.
 
+## 1.24.4
+- **Dragontopia is in the map list.** Pick **Dragontopia (DLC)** on the Server tab. Like the other paid maps, the server needs the Dragontopia DLC to load it.
+
 ## 1.24.3
 - **Mod lookups without a CurseForge key work properly again.** The free lookup service Tamer uses when you haven't added a key moved to a new address. The old one still half-worked, so mod names and update checks carried on, but slowly (one request per mod) and over an insecure connection. Tamer now uses the new address, and keeps the old one as a backup in case the service moves again. Adding your own free key in **File > Settings** is still the most reliable option.
 - **Limited CurseForge keys work now.** Some keys (for example CurseForge for Studios ones) may look mods up but aren't allowed to search. Tamer used to call these "rejected" and stop using them altogether. Now it uses your key for mod names and mod update checks, and the free proxy only for the Mods tab's search. **Test key** says exactly what your key can do. A key that really is wrong is still reported as rejected.

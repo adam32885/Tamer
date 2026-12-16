@@ -362,7 +362,7 @@ Every password, API key, token and Discord webhook is removed first. Nothing is 
 - **Extra ?options** are appended to the map URL (e.g. `AllowCrateSpawnsOnTopOfStructures=True`).
 - **Extra -arguments** are appended as command-line flags (e.g. `-ForceAllowCaveFlyers`).
 - You can type a mod map's name into the Map box.
-- If a server says *Starting* for more than 20 minutes, open `ShooterGame.log`. Usual causes are missing DLC (Astraeos and Lost Colony are paid), a port already in use, or not enough RAM.
+- If a server says *Starting* for more than 20 minutes, open `ShooterGame.log`. Usual causes are missing DLC (Astraeos, Lost Colony and Dragontopia are paid), a port already in use, or not enough RAM.
 - Update checks use the public `api.steamcmd.net` service. You can turn them off in Settings by setting the interval to 0.
 
 ## Upgrading from "ARK Ascended Server Manager"
