@@ -2,6 +2,11 @@
 
 Newest first. Each section is also the "What's new" text for that version's GitHub release.
 
+## 1.24.5
+- **Newer ARK settings on the Game tab.** A new group has settings ARK added in 2026: how often Dragontopia's Elemental Island shuts down and for how long, limits for Tek Replicators, cloning chambers, Gachas and anchored ships, whether aquatic compartments need power, mixed packs (such as Raptors with Aberrant Raptors), and template building on saddles. Leave a setting blank to keep ARK's default.
+- **Turn off the Hexagon store.** A new tick box on the Launch tab, under Server mechanics, stops players spending hexagons.
+- **Club ARK is in the map list.** Studio Wildcard's minigame map (`BobsMissions_WP`) also needs mod 1005639 on the Mods tab. **Troubleshoot** tells you if the mod is missing.
+
 ## 1.24.4
 - **Dragontopia is in the map list.** Pick **Dragontopia (DLC)** on the Server tab. Like the other paid maps, the server needs the Dragontopia DLC to load it.
 

@@ -56,7 +56,7 @@ from tkinter import ttk, messagebox, filedialog, simpledialog, font as tkfont
 # --------------------------------------------------------------------------------------
 APP_NAME = "Tamer"
 APP_TAGLINE = "Tame your server"
-APP_VERSION = "1.24.4"
+APP_VERSION = "1.24.5"
 ASA_APP_ID = 2430930
 IS_WINDOWS = os.name == "nt"
 
@@ -101,7 +101,9 @@ MAPS = [
     ("Astraeos (DLC)", "Astraeos_WP"),
     ("Lost Colony (DLC)", "LostColony_WP"),
     ("Dragontopia (DLC)", "Dragontopia_WP"),
+    ("Club ARK (needs mod 1005639)", "BobsMissions_WP"),
 ]
+CLUB_ARK_MAP, CLUB_ARK_MOD = "BobsMissions_WP", "1005639"  # Wildcard's minigame map: it comes from this mod
 MAP_IDS = [m[1] for m in MAPS]
 MAP_LABELS = {m[1]: m[0] for m in MAPS}
 
@@ -653,6 +655,23 @@ COMMON_SETTINGS = [
         (GUS, SS, "PreventUploadItems", "Block item uploads", "False", "bool"),
         (GUS, SS, "PreventUploadDinos", "Block dino uploads", "False", "bool"),
     ]),
+    ("Newer ARK settings", [  # added by ARK's 2026 patches
+        (GUS, SS, "ElementalIslandShutdownFrequencyMultiplier", "Elemental Island: how often it shuts down",
+         "1 = official, 0 = always shut down (safe)", "num"),
+        (GUS, SS, "ElementalIslandShutdownDurationMultiplier", "Elemental Island: shutdown length",
+         "1 = official, 2 = twice as long, 0 = never safe", "num"),
+        (GUS, SS, "AllowVariantDinoPacks", "Variants count as one pack", "False", "bool"),
+        (GUS, SS, "PreventTemplateOnSaddle", "Block template building on saddles", "False", "bool"),
+        (GUS, SS, "NeedsPowerToActivateAquaticCompartments", "Aquatic compartments need power", "True", "bool"),
+        (GUS, SS, "MaxAnchoredVesselsInRange", "Max anchored ships in an area", "50", "num"),
+        (GUS, SS, "AnchoredVesselCheckRadius", "Anchored ships: size of the area", "30000", "num"),
+        (GINI, GM, "LimitReplicatorsPerSaddle", "Tek Replicators per platform saddle", "1 (0 = none, -1 = no limit)", "num"),
+        (GINI, GM, "LimitCloningChambersInRangeNum", "Cloning chambers in an area", "10 (0 = none, -1 = no limit)", "num"),
+        (GINI, GM, "LimitCloningChambersRange", "Cloning chambers: size of the area", "10000", "num"),
+        (GINI, GM, "LimitCloningChambersInTribeNum", "Cloning chambers per tribe", "50 (-1 = no limit)", "num"),
+        (GINI, GM, "NumGachasPerTribeForPenalty", "Gachas per tribe before they slow down", "100 (-1 = no limit)", "num"),
+        (GINI, GM, "GachasOverTribeLimitPenalty", "Gacha slowdown above that", "3 = eat 3x slower", "num"),
+    ]),
     ("Message of the day", [
         (GUS, "MessageOfTheDay", "Message", "MOTD text", "use \\n for new lines", "text"),
         (GUS, "MessageOfTheDay", "Duration", "MOTD duration (s)", "20", "num"),
@@ -1144,6 +1163,7 @@ CMD_FLAG_GROUPS = [
         ("-ignoredupeditems", "Ignore duped items", ""),
         ("-UseDynamicConfig", "Use dynamic config", "Lets official-style dynamic config change rates live"),
         ("-DisableCustomCosmetics", "Disable custom cosmetics", ""),
+        ("-DisableHexagonStore", "Turn off the Hexagon store", "Players can't spend hexagons"),
     ]),
     ("Anti-cheat & protection", [
         ("-noundermeshchecking", "Disable under-mesh checking", ""),
@@ -3844,6 +3864,13 @@ def diagnose_server(mgr, s) -> list[dict]:
     if s["map"] not in MAP_IDS and not mgr.mod_ids(s):
         add("warning", f"'{s['map']}' isn't an official map name",
             "If it's a mod map, add the map's mod on the Mods tab; otherwise pick a map from the list.")
+    if s["map"] == CLUB_ARK_MAP:
+        if CLUB_ARK_MOD not in mgr.mod_ids(s):
+            add("error", "The Club ARK map's mod is missing",
+                f"Club ARK comes from a free mod by Studio Wildcard. Add mod {CLUB_ARK_MOD} on the Mods tab.")
+        elif CLUB_ARK_MOD in [m.strip() for m in s.get("passive_mods", "").split(",")]:
+            add("error", "The Club ARK map's mod is set to passive",
+                f"A passive mod is loaded but switched off. Make mod {CLUB_ARK_MOD} active on the Mods tab.")
 
     # ShooterGame.log
     log_path = os.path.join(s["install_dir"], GAMELOG_REL)
@@ -5626,7 +5653,7 @@ class ScrollFrame(ttk.Frame):
 SERVER_FIELDS = [
     ("General", "name", "Profile name", "text", "Name shown in this manager"),
     ("General", "session_name", "Server name (in-game list)", "text", ""),
-    ("General", "map", "Map", "map", "Pick a map or type a mod map name"),
+    ("General", "map", "Map", "map", "Pick a map or type a mod map name. Club ARK (BobsMissions_WP) also needs mod 1005639"),
     ("General", "max_players", "Max players", "int", ""),
     ("General", "install_dir", "Install folder", "dir", "Use a separate folder per server"),
     ("Network & security", "port", "Game port (UDP)", "int", "Forward this UDP port on your router"),

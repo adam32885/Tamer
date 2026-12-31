@@ -93,6 +93,7 @@ The welcome does steps 1 and 2 for you the first time Tamer opens.
 - **Auto-update on release**: optionally restarts with warnings when Wildcard pushes a new server build.
 - **Game settings** (the **Game** tab): a form for common rates and rules (XP, taming, harvest, breeding, PvE, MOTD…) plus full raw editors for `GameUserSettings.ini` and `Game.ini`. Leave a form field blank to use ARK's default. Each save keeps a `.bak` copy.
   - **Mod settings** lists the mods' own sections in `GameUserSettings.ini` (such as `[StructuresPlus]`), with a best guess at which installed mod each one belongs to. Click a section to see its settings. Edit a value and press **Set**, or use **Add setting** / **Remove setting**. **Add section...** is for a mod that has no settings in the file yet; its CurseForge page lists the section name and settings. Only the sections you change are rewritten, and the three views (Common settings, Mod settings and the raw file) always agree.
+  - **Newer ARK settings** has settings ARK added during 2026: Dragontopia's Elemental Island shutdowns, limits for Tek Replicators, cloning chambers, Gachas and anchored ships, power for aquatic compartments, mixed packs, and template building on saddles. The hint next to each one shows ARK's default.
   - Edit INI files while the server is **stopped**. ARK rewrites GameUserSettings.ini when it shuts down.
   - **Read-only files:** some server managers, and some older guides, mark `GameUserSettings.ini` (and other files) read-only to stop ARK rewriting it. Tamer can't save to a read-only file, so the Game tab shows a yellow line naming them, with a **Make them writable** button, and **Save** asks before fixing them. You don't need read-only with Tamer. Starts, rate events and the admin list write the reason to the Log tab when a file is read-only, and **Troubleshoot** lists it too.
 - **RCON console**: send any admin command. It shows a live player list with kick, ban and copy-ID, a live in-game chat feed, broadcast, and wiping wild dinos.
@@ -314,7 +315,7 @@ The launch options for each server, all in one place. Ticked options are added t
 - **CPU performance:** process priority and which CPU cores the server may use. Applied straight away and at every start. Giving each map its own cores stops a cluster fighting over the same ones.
 - **Mods: delete the mods folder on next start:** deletes the install's `ShooterGame\Binaries\Win64\ShooterGame\Mods` folder at the next start, so ARK downloads every mod fresh. Use it when a mod is broken or only half downloaded. That start takes longer. It saves as soon as you tick it, works for one start only and then turns itself off. If another server running from the same install folder is using those mods, Tamer waits until a start when that server is stopped. Saves and settings aren't touched.
 - **Creatures:** respawn wild dinos at startup, no wild babies, flyers in caves, the various "no dinos" modes, and more.
-- **Server mechanics:** game and tribe logs, whitelist-only (exclusive join), auto-destroy old structures, character tracker, net speed check, dynamic config, and more.
+- **Server mechanics:** game and tribe logs, whitelist-only (exclusive join), auto-destroy old structures, character tracker, net speed check, dynamic config, turning off the Hexagon store, and more.
 - **Anti-cheat and protection:** under-mesh checking and killing, anti speed-hack, hang detection, cosmetic validation.
 - **Cluster:** `-NoTransferFromFiltering`.
 - **Threads (advanced):** leave these off unless you know you need them.
@@ -362,6 +363,7 @@ Every password, API key, token and Discord webhook is removed first. Nothing is 
 - **Extra ?options** are appended to the map URL (e.g. `AllowCrateSpawnsOnTopOfStructures=True`).
 - **Extra -arguments** are appended as command-line flags (e.g. `-ForceAllowCaveFlyers`).
 - You can type a mod map's name into the Map box.
+- **Club ARK** (`BobsMissions_WP`), Studio Wildcard's minigame map, is in the map list but comes from a mod. Add mod `1005639` on the Mods tab too. **Troubleshoot** tells you if it's missing.
 - If a server says *Starting* for more than 20 minutes, open `ShooterGame.log`. Usual causes are missing DLC (Astraeos, Lost Colony and Dragontopia are paid), a port already in use, or not enough RAM.
 - Update checks use the public `api.steamcmd.net` service. You can turn them off in Settings by setting the interval to 0.
 
