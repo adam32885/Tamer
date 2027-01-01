@@ -3,6 +3,9 @@
 Newest first. Each section is also the "What's new" text for that version's GitHub release.
 
 ## 1.24.5
+- **Servers no longer restart over and over for a game update they already have.** The service Tamer asks for the latest build can be behind Steam. Tamer took its older number for an update and restarted every server at each check. Now only a newer build counts, and **Update all** skips servers that are already ahead too.
+- **Stuck game updates are repaired.** If Steam keeps failing with an error such as *state is 0x6*, Tamer sets Steam's record of the installed files aside and has Steam check every file. If that doesn't work, the old record goes back. Your saves and settings aren't touched.
+- **A failed update isn't retried forever.** Tamer used to say *Server files ready* and restart again at the next check. Now it alerts you, starts the server on its current build, and doesn't restart it for that build again by itself. Scheduled restarts that update and the **Update** button still try.
 - **Newer ARK settings on the Game tab.** A new group has settings ARK added in 2026: how often Dragontopia's Elemental Island shuts down and for how long, limits for Tek Replicators, cloning chambers, Gachas and anchored ships, whether aquatic compartments need power, mixed packs (such as Raptors with Aberrant Raptors), and template building on saddles. Leave a setting blank to keep ARK's default.
 - **Turn off the Hexagon store.** A new tick box on the Launch tab, under Server mechanics, stops players spending hexagons.
 - **Club ARK is in the map list.** Studio Wildcard's minigame map (`BobsMissions_WP`) also needs mod 1005639 on the Mods tab. **Troubleshoot** tells you if the mod is missing.

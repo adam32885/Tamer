@@ -1805,6 +1805,8 @@ class ServerRuntime:
         self.countdown_until = None
         self.crash_times = collections.deque(maxlen=10)
         self.installed_build = None
+        self.tried_build = None  # an update to this build was tried and didn't get there: don't restart for it again
+        self.steam_error = None  # the app state SteamCMD's last run failed with, e.g. "0x6"
         self.progress = None  # while SteamCMD runs: (verb, stage, percent or None, bytes done, bytes total)
         self.log = collections.deque(maxlen=3000)
         self.console = collections.deque(maxlen=2000)
@@ -2063,6 +2065,19 @@ def event_switch_note(s, ev, now=None) -> str:
             return event_switch_note(s, ev, w[1])
         return f"{s['name']}: no daily restart falls inside this event, so it won't take effect."
     return f"{s['name']}: switches at the restart on {fmt(on)}, back to normal on {fmt(off)}."
+
+
+STEAM_STATE_ERROR_RE = re.compile(r"state is (0x[0-9a-fA-F]+) after update job")
+STEAM_DISK_FULL = ("0x202", "0x212")
+
+
+def build_newer(a, b) -> bool:
+    """Is Steam build a newer than b? Build numbers only go up. The lookup service can lag behind Steam, so a
+    different number isn't enough: an older one must not count as an update."""
+    try:
+        return int(a) > int(b)
+    except (TypeError, ValueError):
+        return False
 
 
 class Manager:
@@ -2646,7 +2661,13 @@ class Manager:
         if s.get("update_on_start") or not self.is_installed(s):
             if not self.is_installed(s):
                 self.log(s, "Server not installed - installing first.")
-            self._update(s, validate=False)
+            try:
+                self._update(s, validate=False)
+            except Exception as e:
+                if not self.is_installed(s):
+                    raise
+                self.log(s, f"Game update failed ({e}) - starting the installed version instead.")
+                self.alert(s, "update", "Game update failed - starting current version", str(e), "bad")
         self._start(s)
 
     def op_stop(self, s, warn_minutes=None):
@@ -2716,9 +2737,10 @@ class Manager:
                 mark(group, "Cancelled")
                 continue
             installed = [self.read_installed_build(s) for s in group]
-            if skip_current and self.latest_build and all(b == self.latest_build for b in installed) \
+            if skip_current and self.latest_build and all(installed) \
+                    and not any(build_newer(self.latest_build, b) for b in installed) \
                     and all(self.is_installed(s) for s in group):
-                mark(group, f"Up to date (build {self.latest_build})")
+                mark(group, f"Up to date (build {installed[0]})")
                 skipped += len(group)
                 continue
             # take each server's operation lock (wait if something else is running on it)
@@ -3042,6 +3064,8 @@ class Manager:
         return exe
 
     def _run_streamed(self, s, cmd, on_progress=None) -> int:
+        rt = self.runtime(s["id"])
+        rt.steam_error = None
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
         last_progress = 0.0
@@ -3058,6 +3082,9 @@ class Manager:
                     continue
                 if "progress:" in line:
                     last_progress = time.time()
+                m = STEAM_STATE_ERROR_RE.search(line)
+                if m:
+                    rt.steam_error = m.group(1).lower()
                 self.log(s, "  " + line)
         return proc.wait()
 
@@ -3086,8 +3113,11 @@ class Manager:
                 self.alert(s, "backups", "Pre-update backup failed", str(e), "bad")
         exe = self.ensure_steamcmd(s)
         os.makedirs(s["install_dir"], exist_ok=True)
-        cmd = [exe, "+force_install_dir", s["install_dir"], "+login", "anonymous",
-               "+app_update", str(ASA_APP_ID)] + (["validate"] if validate else []) + ["+quit"]
+        def steam_cmd(check_files):
+            return [exe, "+force_install_dir", s["install_dir"], "+login", "anonymous",
+                    "+app_update", str(ASA_APP_ID)] + (["validate"] if check_files else []) + ["+quit"]
+
+        ok = False
         verb = "Validating" if validate else "Updating" if self.is_installed(s) else "Installing"
         self._set_progress(s, rt, (verb, "Getting ready", None, 0, 0))  # SteamCMD may update itself first
         try:
@@ -3095,23 +3125,73 @@ class Manager:
                 self.log(s, f"{'Validating' if validate else 'Installing/updating'} ARK server files in "
                             f"{s['install_dir']} (the first install is ~13 GB and can take a while)...")
                 for attempt in range(1, 4):
-                    rc = self._run_streamed(s, cmd, lambda *p: self._set_progress(s, rt, (verb, *p)))
-                    if rc == 0 and self.is_installed(s):
+                    rc = self._run_streamed(s, steam_cmd(validate), lambda *p: self._set_progress(s, rt, (verb, *p)))
+                    ok = rc == 0 and self.is_installed(s)
+                    if ok:
+                        break
+                    if attempt == 3:
+                        self.log(s, f"SteamCMD exited with code {rc} (try 3 of 3).")
                         break
                     self.log(s, f"SteamCMD exited with code {rc}; retrying ({attempt}/3)...")
                     self._set_progress(s, rt, (verb, "Retrying", None, 0, 0))
                     time.sleep(3)
+                if not ok and rt.steam_error and rt.steam_error not in STEAM_DISK_FULL and self.is_installed(s):
+                    ok = self._repair_update(s, rt, steam_cmd(True))
         finally:
             rt.progress = None
             self.notify("state", s["id"], None)
         rt.installed_build = self.read_installed_build(s)
-        if self.is_installed(s):
+        # Every server in this folder shares the result. Automatic restarts skip a build that was already tried.
+        tried = self.latest_build if build_newer(self.latest_build, rt.installed_build) else None
+        for o in self.cfg.servers:
+            if os.path.normcase(os.path.normpath(o["install_dir"])) == install:
+                self.runtime(o["id"]).tried_build = tried
+        if not ok and self.is_installed(s):
+            why = f" (Steam state {rt.steam_error})" if rt.steam_error else f" (SteamCMD code {rc})"
+            if rt.steam_error in STEAM_DISK_FULL:
+                why += " - the disk looks full"
+            raise RuntimeError(f"Steam couldn't update the server files{why}. They are still on build "
+                               f"{rt.installed_build or 'unknown'}." + (
+                                   f" Tamer won't restart the server for build {tried} again by itself; scheduled "
+                                   "restarts that update, and the Update button, still try." if tried else ""))
+        if ok:
             self.log(s, f"Server files ready (build {rt.installed_build or 'unknown'}).")
             if rt.installed_build and rt.installed_build != old_build:
                 self.alert(s, "update", f"Game files updated to build {rt.installed_build}",
                            f"Previous build: {old_build or 'not installed'}", "info")
         else:
             raise RuntimeError("SteamCMD did not produce the server executable. See the log above.")
+
+    def _repair_update(self, s, rt, cmd) -> bool:
+        """SteamCMD keeps refusing to update (e.g. state 0x6: knows an update is needed, downloads nothing). That
+        is usually a damaged record of what's installed, so set the record aside and let Steam check every file and
+        write a new one. The old record goes back if that fails too. Saves and settings aren't Steam files."""
+        acf = os.path.join(s["install_dir"], "steamapps", f"appmanifest_{ASA_APP_ID}.acf")
+        if not os.path.isfile(acf):
+            return False
+        aside = acf + ".tamer-old"
+        self.log(s, f"Steam's update is stuck (state {rt.steam_error}). Repairing: setting its record of the installed "
+                    "files aside and checking all files. This can take a while...")
+        try:
+            os.replace(acf, aside)
+        except OSError as e:
+            self.log(s, f"Couldn't set Steam's record aside: {e}")
+            return False
+        ok = False
+        try:
+            self._set_progress(s, rt, ("Repairing", "Getting ready", None, 0, 0))
+            rc = self._run_streamed(s, cmd, lambda *p: self._set_progress(s, rt, ("Repairing", *p)))
+            ok = rc == 0 and self.is_installed(s) and bool(self.read_installed_build(s))
+        finally:
+            try:
+                if ok:
+                    os.remove(aside)
+                else:
+                    os.replace(aside, acf)
+            except OSError as e:
+                self.log(s, f"Couldn't tidy up Steam's old record ({aside}): {e}")
+        self.log(s, "The repair worked." if ok else "The repair didn't work, so Steam's old record was put back.")
+        return ok
 
     @staticmethod
     def read_installed_build(s):
@@ -3127,8 +3207,7 @@ class Manager:
         return str(data["data"][str(ASA_APP_ID)]["depots"]["branches"]["public"]["buildid"])
 
     def update_available(self, s):
-        rt = self.runtime(s["id"])
-        return bool(self.latest_build and rt.installed_build and self.latest_build != rt.installed_build)
+        return build_newer(self.latest_build, self.runtime(s["id"]).installed_build)
 
     # ---- backups ------------------------------------------------------------
     def _backup(self, s, reason="manual"):
@@ -3721,15 +3800,16 @@ class Manager:
             if manual:
                 self.notify("error", None, f"Could not check for updates:\n{e}")
             return
+        for s in self.cfg.servers:
+            self.runtime(s["id"]).installed_build = self.read_installed_build(s)
         if any(self.update_available(s) for s in self.cfg.servers) and self.notified_build != self.latest_build:
             self.notified_build = self.latest_build
             self.alert(None, "update", f"ARK server update released (build {self.latest_build})",
                        "Servers with auto-update enabled will restart to install it.", "info")
         for s in self.cfg.servers:
             rt = self.runtime(s["id"])
-            rt.installed_build = self.read_installed_build(s)
             if self.update_available(s) and s.get("auto_update_restart") and self.is_running(s) \
-                    and not rt.busy and rt.restart_target is None:
+                    and not rt.busy and rt.restart_target is None and rt.tried_build != self.latest_build:
                 warns = []
                 try:
                     warns = parse_minutes(s.get("restart_warn_minutes", ""))

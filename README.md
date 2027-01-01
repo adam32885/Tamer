@@ -83,6 +83,7 @@ The welcome does steps 1 and 2 for you the first time Tamer opens.
 
 ## Features
 - **Install / Update / Validate** through SteamCMD. The header shows the installed build, the latest build, and *UPDATE AVAILABLE* when there's a new one.
+  - If Steam gets stuck on an update (for example *state is 0x6*), Tamer repairs Steam's record of the installed files and checks them all. If the update still fails, the server starts on its current build and Tamer doesn't restart it for that build again by itself; scheduled restarts that update and the **Update** button still try.
   - While SteamCMD works, a **progress bar** under the build shows the step and how far along it is, for example *Updating: Downloading... 45% (3.9 of 8.6 GB)*. The server list's Status column shows *Updating 45%* too, so you can follow **Update all** from any server.
   - The steps are Getting ready, Making room, Downloading, Checking files and Putting files in place. Before SteamCMD has numbers to give (for example while it updates itself), the bar just moves back and forth.
   - SteamCMD sends its progress in bursts, so the bar can sit still and then jump ahead. Big updates often stay on *Putting files in place* for a while near the end. That's normal.
